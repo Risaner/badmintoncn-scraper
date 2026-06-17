@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "badmintoncn-scraper"
+version = "1.0.0"
+description = "中羽在线装备评价数据爬虫 - 抓取羽毛球装备评分、评价、价格数据"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.8"
+authors = [
+    { name = "Risaner" },
+]
+keywords = ["badminton", "scraper", "web-scraping", "badmintoncn", "羽毛球"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
+]
+dependencies = [
+    "requests>=2.28.0",
+    "beautifulsoup4>=4.12.0",
+    "lxml>=4.9.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Risaner/badmintoncn-scraper"
+Repository = "https://github.com/Risaner/badmintoncn-scraper"
+Issues = "https://github.com/Risaner/badmintoncn-scraper/issues"
+
+[project.scripts]
+badmintoncn = "scraper.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["scraper*"]

@@ -109,14 +109,17 @@ CS-10,李宁,羽毛球鞋,9.1,22,63.6,27.3,9.1,0,0,209,294,https://www.badminton
 ```
 badmintoncn-scraper/
 ├── main.py                 # 命令行入口
+├── pyproject.toml          # 项目构建配置
 ├── requirements.txt        # Python 依赖
 ├── README.md               # 项目文档
+├── CHANGELOG.md            # 更新日志
 ├── LICENSE                 # MIT 许可证
 ├── .gitignore              # Git 忽略规则
 ├── output/                 # 数据输出目录
 │   └── .gitkeep
 └── scraper/                # 核心模块
     ├── __init__.py          # 版本信息
+    ├── cli.py               # 包入口（pip install 后可用 badmintoncn 命令）
     ├── categories.py        # 品类常量和URL配置
     ├── verifier.py          # 验证码求解模块
     ├── parser.py            # HTML 解析模块
