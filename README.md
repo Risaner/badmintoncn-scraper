@@ -5,43 +5,43 @@
 
 ## 项目简介
 
-`badmintoncn-scraper` 是一个用于抓取 [中羽在线](https://www.badmintoncn.com/) 装备评价数据的爬虫工具。该工具可以自动爬取中羽在线各品类羽毛球装备的评价信息，包括评分、评价人数、品牌、价格等数据，并导出为 CSV 或 JSON 格式供分析使用。
+`badmintoncn-scraper` 是一个用于抓取 [中羽在线](https://www.badmintoncn.com/) 装备评价数据的爬虫工具。可以自动爬取各品类羽毛球装备的评分、评价分布、价格等数据，并导出为 CSV 或 JSON 格式供分析使用。
 
 ## 功能特点
 
-- 🔐 **自动验证码求解** — 自动识别并回答中羽在线的数学题、羽毛球数量题、字母题等验证问题
-- 🏸 **全品类爬取** — 支持爬取9大装备品类：羽毛球拍、羽毛球鞋、运动包、球拍线、羽毛球、运动服饰、手胶、运动配件、器材设备
+- 🔐 **自动验证码求解** — 自动识别并回答中羽在线的数学题、常识题、字母题等验证问题
+- 🏸 **全品类爬取** — 支持爬取 9 大装备品类：羽毛球拍、羽毛球鞋、运动包、球拍线、羽毛球、运动服饰、手胶、运动配件、器材设备
 - 📊 **多种输出格式** — 支持 CSV 和 JSON 两种输出格式
-- 📈 **进度显示** — 实时显示爬取进度和统计信息
+- 📈 **实时进度显示** — 实时显示爬取进度和统计信息
 - 🔄 **自动重试机制** — 网络异常时自动重试，确保数据完整性
-- 📝 **品牌智能解析** — 自动从装备名称中提取品牌信息
+- 🏷️ **品牌智能解析** — 自动从装备名称中提取品牌信息
 
 ## 数据字段说明
 
 | 字段名 | 说明 | 示例 |
 |--------|------|------|
-| `name` | 装备名称 | 胜利 C90HP |
-| `brand` | 品牌 | 胜利/威克多 |
+| `name` | 装备名称 | C90HP |
+| `brand` | 品牌 | 威克多 |
 | `category` | 所属品类 | 羽毛球鞋 |
-| `category_id` | 品类ID | 3 |
-| `url` | 详情页链接 | https://www.badmintoncn.com/... |
-| `image_url` | 图片链接 | https://... |
-| `overall_score` | 综合评分 | 8.5 |
-| `control_score` | 控制性评分 | 8.2 |
-| `comfort_score` | 舒适性评分 | 8.7 |
-| `appearance_score` | 外观评分 | 9.0 |
-| `durability_score` | 耐用性评分 | 7.8 |
-| `cost_performance` | 性价比评分 | 8.0 |
-| `review_count` | 评价人数 | 156 |
-| `star_5` | 5星评价百分比 | 65.3 |
-| `star_4` | 4星评价百分比 | 20.1 |
-| `star_3` | 3星评价百分比 | 8.5 |
-| `star_2` | 2星评价百分比 | 3.8 |
-| `star_1` | 1星评价百分比 | 2.3 |
-| `price` | 参考价格 | ¥1280 |
-| `description` | 装备描述/简介 | ... |
+| `category_id` | 品类 ID | 3 |
+| `total_score` | 中羽评分（满分10） | 9.3 |
+| `total_reviews` | 评价总数 | 640 |
+| `star_5_pct` | 5星评价占比 | 74 |
+| `star_4_pct` | 4星评价占比 | 19.3 |
+| `star_3_pct` | 3星评价占比 | 4.6 |
+| `star_2_pct` | 2星评价占比 | 0.8 |
+| `star_1_pct` | 1星评价占比 | 1.3 |
+| `min_price` | 最低在售价（元） | 246 |
+| `avg_price` | 平均在售价（元） | 634 |
+| `url` | 详情页链接 | https://... |
+
+> **注意**: 星级数据（star_1 ~ star_5）为**百分比**，非评价人数。部分冷门装备可能没有评价数据。
 
 ## 快速开始
+
+### 环境要求
+
+- Python 3.8+
 
 ### 安装依赖
 
@@ -61,8 +61,8 @@ python main.py --category 羽毛球拍
 # 指定输出目录和请求延迟
 python main.py --category 球拍线 --output data --delay 1.0
 
-# 限制爬取页数
-python main.py --category 羽毛球 --max-pages 5
+# 限制爬取页数（用于测试）
+python main.py --max-pages 5
 ```
 
 ## 命令行参数
@@ -76,50 +76,51 @@ python main.py --category 羽毛球 --max-pages 5
 
 ### 支持的品类
 
-- 羽毛球拍
-- 羽毛球鞋
-- 运动包
-- 球拍线
-- 羽毛球
-- 运动手胶
-- 运动服饰
-- 运动配件
-- 器材设备
+| 品类 | 说明 |
+|------|------|
+| 羽毛球拍 | 各品牌球拍 |
+| 运动包 | 球包、背包 |
+| 羽毛球鞋 | 各品牌球鞋 |
+| 球拍线 | 各品牌拍线 |
+| 羽毛球 | 训练/比赛用球 |
+| 运动服饰 | 球衣、球裤 |
+| 手胶 | 皮胶、毛巾胶等 |
+| 运动配件 | 球袜、护具等 |
+| 器材设备 | 球网、地胶等 |
 
 ## 输出示例
 
-CSV 输出示例：
-
 ```csv
-name,brand,category,category_id,url,overall_score,control_score,comfort_score,appearance_score,durability_score,cost_performance,review_count,star_5,star_4,star_3,star_2,star_1,price,description
-胜利 C90HP,胜利/威克多,羽毛球鞋,3,https://www.badmintoncn.com/equip/12345.html,8.5,8.2,8.7,9.0,7.8,8.0,156,65.3,20.1,8.5,3.8,2.3,¥1280,专业羽毛球鞋...
+name,brand,category,total_score,total_reviews,star_5_pct,star_4_pct,star_3_pct,star_2_pct,star_1_pct,min_price,avg_price,url
+P9200TTY,威克多,羽毛球鞋,9.3,640,74,19.3,4.6,0.8,1.3,246,634,https://www.badmintoncn.com/cbo_eq/view.php?eid=16611
+CS-10,李宁,羽毛球鞋,9.1,22,63.6,27.3,9.1,0,0,209,294,https://www.badmintoncn.com/cbo_eq/view.php?eid=17691
 ```
 
 ## 已知限制
 
-- **请求频率限制** — 请合理设置请求延迟，避免对服务器造成过大压力（建议 delay >= 0.5s）
-- **部分装备无评价** — 某些装备可能没有用户评价数据，相关评分会为空
-- **评分为百分比** — 星级评价（star_1 到 star_5）为百分比值，非评价人数
+- **请求频率限制** — 请合理设置请求延迟，避免对服务器造成过大压力（建议 delay ≥ 0.5s）
+- **部分装备无评价** — 约 80% 的装备暂无用户评价，相关评分会为空
+- **评分为百分比** — 星级评价（star_1 ~ star_5）为百分比值，网站不提供各星段的具体人数
 - **页面结构变化** — 如网站更新页面结构，可能需要更新解析逻辑
-- **验证码类型** — 验证码题型可能随网站更新而变化
+- **验证码题型** — 验证码题型可能随网站更新而变化，届时需更新求解器
 
 ## 项目结构
 
 ```
 badmintoncn-scraper/
-├── README.md                # 项目说明文档
-├── LICENSE                  # MIT 开源许可证
-├── requirements.txt         # Python 依赖
-├── .gitignore              # Git 忽略文件
-├── main.py                 # 主入口文件
+├── main.py                 # 命令行入口
+├── requirements.txt        # Python 依赖
+├── README.md               # 项目文档
+├── LICENSE                 # MIT 许可证
+├── .gitignore              # Git 忽略规则
 ├── output/                 # 数据输出目录
 │   └── .gitkeep
-└── scraper/
-    ├── __init__.py         # 包初始化，版本信息
-    ├── categories.py       # 品类常量定义
-    ├── verifier.py         # 验证码求解模块
-    ├── parser.py           # HTML 解析模块
-    └── scraper.py          # 主爬虫类
+└── scraper/                # 核心模块
+    ├── __init__.py          # 版本信息
+    ├── categories.py        # 品类常量和URL配置
+    ├── verifier.py          # 验证码求解模块
+    ├── parser.py            # HTML 解析模块
+    └── scraper.py           # 主爬虫类
 ```
 
 ## 贡献指南
@@ -134,10 +135,10 @@ badmintoncn-scraper/
 
 ### 代码规范
 
-- 使用 Python 3.8+ 语法
+- Python 3.8+ 语法
 - 遵循 PEP 8 编码规范
-- 添加必要的中文注释和文档字符串
-- 确保代码通过基本测试
+- 中文注释和文档字符串
+- 提交前确保代码通过基本测试
 
 ## 免责声明
 
@@ -147,13 +148,11 @@ badmintoncn-scraper/
 - 请合理控制爬取频率，避免对目标网站造成过大负担
 - 爬取的数据仅供个人学习研究，请勿用于商业用途
 - 使用者需自行承担因使用本工具而产生的一切风险和法律责任
-- 如有侵权，请联系我们删除
+- 如有侵权，请联系删除
 
 ## 许可证
 
 本项目采用 [MIT 许可证](LICENSE) 开源。
-
-![License](https://img.shields.io/badge/License-MIT-green.svg)
 
 ---
 

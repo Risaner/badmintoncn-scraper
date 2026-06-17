@@ -5,306 +5,255 @@ HTML 解析模块
 
 import re
 from typing import List, Dict, Optional
-from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
 from .categories import BASE_URL, CATEGORY_NAMES
 
 
-def parse_list_page(html: str) -> List[Dict]:
-    """
-    解析装备列表页，提取装备链接和名称
-    
-    Args:
-        html: 列表页HTML内容
-        
-    Returns:
-        装备信息列表，每项包含 url 和 name 字段
-    """
-    soup = BeautifulSoup(html, 'lxml')
-    items = []
-
-    # 查找装备列表项
-    # 中羽在线装备列表通常在特定的容器中
-    equipment_links = soup.find_all('a', href=re.compile(r'/equip/\d+\.html'))
-
-    seen_urls = set()
-    for link in equipment_links:
-        href = link.get('href', '')
-        if not href:
-            continue
-
-        # 构建完整URL
-        url = urljoin(BASE_URL, href)
-
-        # 去重
-        if url in seen_urls:
-            continue
-        seen_urls.add(url)
-
-        # 获取装备名称
-        name = link.get_text(strip=True)
-
-        # 如果链接文本为空，尝试从图片alt获取
-        if not name:
-            img = link.find('img')
-            if img:
-                name = img.get('alt', '').strip()
-
-        if name and url:
-            items.append({
-                'url': url,
-                'name': name,
-            })
-
-    return items
-
-
 def extract_brand_from_name(name: str) -> str:
     """
     从装备名称中提取品牌信息
-    
-    中羽在线的装备名称格式通常是 "品牌\n型号" 或 "品牌 型号"
-    例如: "威克多\nC90HP" -> "威克多"
-         "尤尼克斯 弓剑11" -> "尤尼克斯"
-    
-    Args:
-        name: 装备名称
-        
-    Returns:
-        品牌名称，无法识别时返回空字符串
+
+    中羽在线列表页的装备名称格式通常是 "品牌\\n型号"
+    例如: "威克多\\nC90HP" -> "威克多"
+         "尤尼克斯\\nSHB65Z3" -> "尤尼克斯"
     """
     if not name:
         return ""
 
-    # 已知品牌列表
+    # 已知品牌列表（按长度降序，优先匹配长名称）
     known_brands = [
-        "尤尼克斯", "YONEX", "yonex",
-        "威克多", "VICTOR", "victor", "胜利",
-        "李宁", "LINING", "lining",
+        "尤尼克斯", "YONEX",
+        "威克多", "VICTOR", "胜利",
+        "李宁", "LINING",
+        "美津浓", "MIZUNO",
+        "亚瑟士", "ASICS",
+        "川崎", "KAWASAKI",
+        "凯胜", "KASON",
+        "薰风", "KUMPOO",
+        "波力", "BONNY",
+        "高神", "GOSEN",
+        "迪卡侬", "DECATHLON",
+        "阿迪达斯", "ADIDAS",
         "亚狮龙", "RSL",
-        "凯胜", "KASON", "kason",
-        "川崎", "KAWASAKI", "kawasaki",
         "索牌", "SOTX",
-        "波力", "BONNY", "bonny",
         "佛雷斯", "FLEX",
         "红双喜", "DHS",
-        "金雀", "GOSEN", "gosen",
-        "美津浓", "MIZUNO", "mizuno",
-        "阿迪达斯", "adidas", "ADIDAS",
-        "耐克", "NIKE", "nike",
-        "迪卡侬", "DECATHLON",
-        "薰风", "KUMPOO", "kumpoo",
-        "超牌", "CHAOPAI",
         "奥立弗", "OLIVER",
-        "王子", "PRINCE", "prince",
-        "邓禄普", "DUNLOP", "dunlop",
-        "海德", "HEAD",
+        "富力特",
+        "安踏",
+        "欧击",
+        "威臣",
+        "泰昂",
+        "蟹羽",
+        "道特",
+        "初应",
+        "肯尼士",
+        "百宝力",
+        "伟士",
+        "邓禄普", "DUNLOP",
+        "威尔胜",
+        "王子", "PRINCE",
+        "鹰牌",
+        "航宇",
+        "速保",
+        "聚将",
+        "澳加林",
+        "卡尔顿",
+        "摩亚",
+        "杜力臣",
+        "雅拍",
+        "阿尔法",
+        "强力",
         "泰迪", "TACTIC",
-        "朗宁", "LANGNING",
-        "羽福来", "YUFULAI",
+        "燕子",
+        "翰文",
+        "群力",
+        "羽福来",
+        "威肯",
+        "威羽斯",
+        "第三局",
+        "空对空",
+        "艾迪宝",
+        "成弓",
+        "横空",
+        "普纳",
+        "金万利",
+        "劲牌",
+        "傲时威",
+        "欧比",
+        "骏邦",
+        "傲仕",
+        "华腾",
+        "久奈司",
+        "辉厉",
+        "FZ",
+        "一隼",
     ]
 
-    # 按名称长度降序排列，优先匹配长品牌名
-    known_brands.sort(key=len, reverse=True)
-
-    # 在名称中查找品牌
+    # 清理名称中的换行和空白
     name_clean = name.replace('\n', ' ').replace('\r', ' ').strip()
+
+    # 按长度降序匹配
     for brand in known_brands:
         if name_clean.upper().startswith(brand.upper()):
             return brand
-        # 也检查品牌名在名称中的位置
-        if brand.upper() in name_clean.upper():
-            return brand
 
-    # 尝试用换行符或空格分割，取第一部分作为品牌
+    # 尝试用换行符分割，取第一部分
     parts = re.split(r'[\n\r\t]+', name)
     if len(parts) > 1:
         first_part = parts[0].strip()
-        if first_part and len(first_part) <= 20:  # 品牌名通常不长
+        if first_part and len(first_part) <= 20:
             return first_part
 
     return ""
 
 
-def parse_detail_page(html: str, url: str) -> Dict:
+def parse_list_page(html: str) -> List[Dict]:
     """
-    解析装备详情页，提取所有评价数据
-    
-    Args:
-        html: 详情页HTML内容
-        url: 详情页URL
-        
-    Returns:
-        包含所有数据字段的字典
+    解析装备列表页，提取装备链接和名称
+
+    中羽在线列表页使用 <a class="listName" href="/cbo_eq/view.php?eid=XXX">
     """
     soup = BeautifulSoup(html, 'lxml')
+    items = []
+    seen_urls = set()
 
-    result = {
+    for a in soup.find_all('a', class_='listName'):
+        href = a.get('href', '')
+        if not href or 'view.php' not in href:
+            continue
+
+        full_url = BASE_URL + href if not href.startswith('http') else href
+        if full_url in seen_urls:
+            continue
+        seen_urls.add(full_url)
+
+        name = a.get_text(strip=True)
+        brand = extract_brand_from_name(name)
+        # 清理名称中的品牌前缀
+        clean_name = name.replace('\n', ' ').replace('\r', ' ').strip()
+        if brand and clean_name.upper().startswith(brand.upper()):
+            clean_name = clean_name[len(brand):].strip()
+
+        items.append({
+            'url': full_url,
+            'name': clean_name,
+            'brand': brand,
+        })
+
+    return items
+
+
+def parse_detail_page(html: str, url: str) -> Dict:
+    """
+    解析装备详情页，提取评分和价格数据
+
+    关键选择器:
+    - 名称: td.bigtitle
+    - 评分: <span style="color:#f93;font-size:44px;">X.X</span>
+    - 星级: class="graytext">XX.X%</td> (5★到1★顺序)
+    - 评价数: 评 价 (XX)
+    - 价格: span.redtext / span.pinfang
+    """
+    soup = BeautifulSoup(html, 'lxml')
+    data = {
         'name': '',
         'brand': '',
-        'category': '',
-        'category_id': '',
+        'total_score': '',
+        'total_reviews': '',
+        'star_5_pct': '',
+        'star_4_pct': '',
+        'star_3_pct': '',
+        'star_2_pct': '',
+        'star_1_pct': '',
+        'min_price': '',
+        'avg_price': '',
         'url': url,
-        'image_url': '',
-        'overall_score': '',
-        'control_score': '',
-        'comfort_score': '',
-        'appearance_score': '',
-        'durability_score': '',
-        'cost_performance': '',
-        'review_count': '',
-        'star_5': '',
-        'star_4': '',
-        'star_3': '',
-        'star_2': '',
-        'star_1': '',
-        'price': '',
-        'description': '',
     }
 
-    # 解析装备名称
-    title_elem = soup.find('h1') or soup.find('title')
-    if title_elem:
-        result['name'] = title_elem.get_text(strip=True)
+    # 名称 - td.bigtitle
+    title_el = soup.find('td', class_='bigtitle')
+    if title_el:
+        data['name'] = title_el.get_text(strip=True)
 
-    # 解析品牌
-    brand_elem = soup.find('a', href=re.compile(r'brand|品牌'))
-    if brand_elem:
-        result['brand'] = brand_elem.get_text(strip=True)
-    elif result['name']:
-        result['brand'] = extract_brand_from_name(result['name'])
+    # 品牌 - 在 div.list 中找 "装备品牌"
+    for div in soup.find_all('div', class_='list'):
+        txt = div.get_text()
+        brand_match = re.search(r'装备品牌\s*(.+?)(?:关|价|上|装|简)', txt)
+        if brand_match:
+            data['brand'] = brand_match.group(1).strip()
+            break
 
-    # 解析图片
-    img_elem = soup.find('img', class_=re.compile(r'equip|product|main', re.I))
-    if img_elem:
-        result['image_url'] = urljoin(url, img_elem.get('src', ''))
+    # 如果详情页没有品牌，尝试从页面标题推断
+    if not data['brand']:
+        title_tag = soup.find('title')
+        if title_tag:
+            title_text = title_tag.get_text()
+            # 标题格式: "CS-10 ... 李宁Lining 中羽在线"
+            for brand in ['尤尼克斯', '李宁', '威克多', '薰风', '波力', '亚瑟士',
+                          '川崎', '凯胜', '美津浓', '高神', '迪卡侬', '阿迪达斯']:
+                if brand in title_text:
+                    data['brand'] = brand
+                    break
 
-    # 解析价格
-    price_elem = soup.find(string=re.compile(r'[¥￥]\s*\d+'))
-    if price_elem:
-        match = re.search(r'[¥￥]\s*(\d+(?:\.\d+)?)', price_elem)
-        if match:
-            result['price'] = f"¥{match.group(1)}"
+    # 总评分 - <span style="color:#f93;font-size:44px;">X.X</span>
+    score_match = re.search(
+        r'color:#f93;font-size:44px[^>]*>([\d.]+)</span>', html
+    )
+    if score_match:
+        data['total_score'] = score_match.group(1)
 
-    # 解析评分
-    # 综合评分
-    overall = soup.find(string=re.compile(r'综合评分|总分'))
-    if overall:
-        parent = overall.find_parent()
-        if parent:
-            score = parent.find(string=re.compile(r'\d+\.?\d*'))
-            if score:
-                try:
-                    result['overall_score'] = float(re.search(r'\d+\.?\d*', score).group())
-                except (AttributeError, ValueError):
-                    pass
+    # 各星段百分比 - class="graytext">XX.X%</td> (按5★到1★顺序)
+    pct_matches = re.findall(r'class="graytext">([\d.]+)%</td>', html)
+    if len(pct_matches) >= 5:
+        data['star_5_pct'] = pct_matches[0]
+        data['star_4_pct'] = pct_matches[1]
+        data['star_3_pct'] = pct_matches[2]
+        data['star_2_pct'] = pct_matches[3]
+        data['star_1_pct'] = pct_matches[4]
+    elif pct_matches:
+        for i, pct in enumerate(pct_matches[:5]):
+            data[f'star_{5 - i}_pct'] = pct
 
-    # 解析各项评分
-    score_mapping = {
-        '控制': 'control_score',
-        '舒适': 'comfort_score',
-        '外观': 'appearance_score',
-        '耐用': 'durability_score',
-        '性价比': 'cost_performance',
-    }
+    # 评价总数 - "评 价 (XX)" 或 "评价(XX)"
+    review_match = re.search(r'评\s*价\s*\((\d+)\)', html)
+    if review_match:
+        data['total_reviews'] = review_match.group(1)
 
-    for keyword, field in score_mapping.items():
-        score_elem = soup.find(string=re.compile(keyword))
-        if score_elem:
-            parent = score_elem.find_parent()
-            if parent:
-                score_text = parent.get_text()
-                match = re.search(r'(\d+\.?\d*)', score_text)
-                if match:
-                    try:
-                        result[field] = float(match.group(1))
-                    except ValueError:
-                        pass
+    # 价格 - span.redtext (店铺售价) 和 span.pinfang (纯数字价格)
+    prices = []
+    for span in soup.find_all('span', class_='redtext'):
+        pm = re.search(r'[￥¥]?\s*(\d+)', span.get_text())
+        if pm:
+            prices.append(int(pm.group(1)))
 
-    # 解析评价人数
-    review_elem = soup.find(string=re.compile(r'\d+\s*人.*评|评价.*\d+'))
-    if review_elem:
-        match = re.search(r'(\d+)', review_elem)
-        if match:
-            result['review_count'] = int(match.group(1))
+    for span in soup.find_all('span', class_='pinfang'):
+        try:
+            prices.append(int(span.get_text(strip=True)))
+        except ValueError:
+            pass
 
-    # 解析星级分布
-    star_keywords = {
-        5: ['5星', '五星', 'very_good', 'excellent'],
-        4: ['4星', '四星', 'good'],
-        3: ['3星', '三星', 'average', 'normal'],
-        2: ['2星', '二星', 'bad', 'poor'],
-        1: ['1星', '一星', 'very_bad', 'terrible'],
-    }
+    if prices:
+        data['min_price'] = min(prices)
+        data['avg_price'] = round(sum(prices) / len(prices))
 
-    for star, keywords in star_keywords.items():
-        for keyword in keywords:
-            elem = soup.find(string=re.compile(keyword))
-            if elem:
-                parent = elem.find_parent()
-                if parent:
-                    text = parent.get_text()
-                    match = re.search(r'(\d+\.?\d*)\s*%', text)
-                    if match:
-                        result[f'star_{star}'] = float(match.group(1))
-                        break
-
-    # 解析描述
-    desc_elem = soup.find('div', class_=re.compile(r'desc|intro|detail', re.I))
-    if desc_elem:
-        result['description'] = desc_elem.get_text(strip=True)[:500]  # 限制长度
-
-    # 从URL推断品类信息
-    cat_match = re.search(r'class=(\d+)', url)
-    if cat_match:
-        cat_id = int(cat_match.group(1))
-        result['category_id'] = cat_id
-        result['category'] = CATEGORY_NAMES.get(cat_id, '')
-
-    return result
+    return data
 
 
 def get_total_pages(html: str) -> int:
     """
     获取列表页的总页数
-    
-    Args:
-        html: 列表页HTML内容
-        
-    Returns:
-        总页数，默认返回1
+
+    查找 page=XX 链接中的最大值
     """
-    soup = BeautifulSoup(html, 'lxml')
+    page_matches = re.findall(r'page=(\d+)', html)
+    if page_matches:
+        return max(int(p) for p in page_matches)
 
-    # 查找分页信息
-    # 常见模式: "共 XX 页" 或页码列表
-    page_info = soup.find(string=re.compile(r'共\s*\d+\s*页'))
-    if page_info:
-        match = re.search(r'共\s*(\d+)\s*页', page_info)
-        if match:
-            return int(match.group(1))
-
-    # 查找页码链接
-    page_links = soup.find_all('a', href=re.compile(r'page=\d+'))
-    if page_links:
-        max_page = 1
-        for link in page_links:
-            href = link.get('href', '')
-            match = re.search(r'page=(\d+)', href)
-            if match:
-                page_num = int(match.group(1))
-                if page_num > max_page:
-                    max_page = page_num
-        return max_page
-
-    # 查找 "末页" 链接
-    last_page = soup.find('a', string=re.compile(r'末页|最后'))
-    if last_page:
-        href = last_page.get('href', '')
-        match = re.search(r'page=(\d+)', href)
-        if match:
-            return int(match.group(1))
+    total_match = re.search(r'共\s*(\d+)\s*页', html)
+    if total_match:
+        return int(total_match.group(1))
 
     return 1

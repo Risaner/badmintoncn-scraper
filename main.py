@@ -10,16 +10,14 @@
 
 import argparse
 import sys
-import os
 
+from scraper.categories import CATEGORY_LIST
 from scraper.scraper import BadmintonCNScraper
-from scraper.categories import CATEGORIES, CATEGORY_LIST
 
 
-def parse_args():
-    """解析命令行参数"""
+def main():
     parser = argparse.ArgumentParser(
-        description='中羽在线装备评价数据爬虫',
+        description="中羽在线装备评价数据爬虫",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
@@ -29,149 +27,67 @@ def parse_args():
   python main.py -c 羽毛球 -d 1.0 -m 5    # 爬取羽毛球，延迟1秒，最多5页
 
 支持的品类:
-  """ + "、".join(CATEGORY_LIST)
+  """ + "、".join(CATEGORY_LIST),
     )
 
     parser.add_argument(
-        '--category', '-c',
-        type=str,
-        default='羽毛球鞋',
+        "--category", "-c",
+        default="羽毛球鞋",
         choices=CATEGORY_LIST,
-        help='装备品类名称 (默认: 羽毛球鞋)'
+        help="装备品类名称 (默认: 羽毛球鞋)",
     )
-
     parser.add_argument(
-        '--output', '-o',
-        type=str,
-        default='output',
-        help='输出目录路径 (默认: output)'
+        "--output", "-o",
+        default="output",
+        help="输出目录路径 (默认: output)",
     )
-
     parser.add_argument(
-        '--delay', '-d',
+        "--delay", "-d",
         type=float,
         default=0.5,
-        help='最小请求延迟，单位秒 (默认: 0.5)'
+        help="最小请求延迟，单位秒 (默认: 0.5)",
     )
-
     parser.add_argument(
-        '--max-pages', '-m',
+        "--max-pages", "-m",
         type=int,
         default=None,
-        help='最大爬取页数 (默认: 无限制)'
+        help="最大爬取页数 (默认: 无限制)",
     )
 
-    return parser.parse_args()
-
-
-def print_summary(data: list, category: str):
-    """
-    打印爬取结果摘要
-    
-    Args:
-        data: 爬取的数据列表
-        category: 品类名称
-    """
-    print("\n" + "=" * 60)
-    print(f"爬取结果摘要 - {category}")
-    print("=" * 60)
-    print(f"总计装备数量: {len(data)}")
-
-    if not data:
-        print("没有爬取到数据")
-        return
-
-    # 统计有评分的装备数量
-    scored = [d for d in data if d.get('overall_score')]
-    print(f"有评分的装备: {len(scored)}")
-
-    if scored:
-        scores = [float(d['overall_score']) for d in scored if d['overall_score']]
-        if scores:
-            avg_score = sum(scores) / len(scores)
-            print(f"平均综合评分: {avg_score:.1f}")
-
-    # 统计有评价的装备数量
-    reviewed = [d for d in data if d.get('review_count') and d['review_count'] != '']
-    print(f"有评价的装备: {len(reviewed)}")
-
-    # 品牌分布
-    brands = {}
-    for d in data:
-        brand = d.get('brand', '未知')
-        if brand:
-            brands[brand] = brands.get(brand, 0) + 1
-
-    if brands:
-        print(f"\n品牌分布 (Top 5):")
-        sorted_brands = sorted(brands.items(), key=lambda x: x[1], reverse=True)[:5]
-        for brand, count in sorted_brands:
-            print(f"  {brand}: {count} 款")
-
-    print("=" * 60)
-
-
-def main():
-    """主函数"""
-    args = parse_args()
-
-    # 获取品类ID
-    category_id = CATEGORIES.get(args.category)
-    if category_id is None:
-        print(f"[错误] 未知品类: {args.category}")
-        print(f"支持的品类: {', '.join(CATEGORY_LIST)}")
-        sys.exit(1)
-
-    # 设置最小延迟
-    min_delay = max(args.delay, 0.1)  # 最小0.1秒
-    max_delay = min_delay + 0.5       # 最大延迟 = 最小 + 0.5
-    delay_range = (min_delay, max_delay)
-
-    print(f"中羽在线装备评价数据爬虫")
-    print(f"品类: {args.category} (ID: {category_id})")
-    print(f"输出目录: {args.output}")
-    print(f"请求延迟: {min_delay:.1f}s - {max_delay:.1f}s")
-    if args.max_pages:
-        print(f"最大页数: {args.max_pages}")
-    print()
+    args = parser.parse_args()
 
     # 创建爬虫实例
     scraper = BadmintonCNScraper(
         output_dir=args.output,
-        delay_range=delay_range
+        delay_range=(args.delay, args.delay + 0.5),
     )
 
     # 执行爬取
     try:
         data = scraper.scrape(
-            category=category_id,
-            max_pages=args.max_pages
+            category=args.category,
+            max_pages=args.max_pages,
         )
     except KeyboardInterrupt:
-        print("\n[中断] 用户取消爬取")
-        sys.exit(0)
-    except Exception as e:
-        print(f"\n[错误] 爬取过程出错: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
+        print("\n\n用户中断，正在保存已爬取的数据...")
+        data = []
 
-    if not data:
-        print("[警告] 没有爬取到任何数据")
-        sys.exit(0)
+    # 保存结果
+    if data:
+        # 生成文件名
+        safe_name = args.category.replace("/", "_").replace("\\", "_")
+        csv_name = f"badminton_{safe_name}_data.csv"
+        json_name = f"badminton_{safe_name}_data.json"
 
-    # 保存数据
-    category_safe = args.category.replace('/', '_').replace('\\', '_')
-    csv_file = scraper.save_csv(data, f"{category_safe}_data.csv")
-    json_file = scraper.save_json(data, f"{category_safe}_data.json")
+        scraper.save_csv(data, csv_name)
+        scraper.save_json(data, json_name)
 
-    # 打印摘要
-    print_summary(data, args.category)
+        print(f"\n完成！共 {len(data)} 条数据已保存到 {args.output}/ 目录")
+    else:
+        print("\n未获取到任何数据")
 
-    print(f"\n数据已保存:")
-    print(f"  CSV:  {csv_file}")
-    print(f"  JSON: {json_file}")
+    return 0
 
 
-if __name__ == '__main__':
-    main()
+if __name__ == "__main__":
+    sys.exit(main())

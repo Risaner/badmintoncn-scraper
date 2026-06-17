@@ -4,8 +4,8 @@
 # 品类名称 -> 分类ID 映射
 CATEGORIES = {
     "羽毛球拍": 1,
-    "羽毛球鞋": 3,
     "运动包": 2,
+    "羽毛球鞋": 3,
     "球拍线": 4,
     "羽毛球": 5,
     "运动服饰": 6,
@@ -22,5 +22,9 @@ CATEGORY_LIST = list(CATEGORIES.keys())
 
 # 基础URL
 BASE_URL = "https://www.badmintoncn.com"
-EQUIPMENT_LIST_URL = BASE_URL + "/equip/list.php"
-EQUIPMENT_DETAIL_URL = BASE_URL + "/equip/"
+
+# 装备列表页URL
+EQUIPMENT_LIST_URL = BASE_URL + "/cbo_eq/list.php"
+
+# 验证接口URL
+VERIFY_URL = BASE_URL + "/cbo_function.php?action=clickcookie"

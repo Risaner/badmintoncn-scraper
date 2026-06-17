@@ -11,17 +11,15 @@ import time
 from typing import List, Dict, Optional, Tuple
 
 import requests
-from bs4 import BeautifulSoup
 
 from .categories import (
     CATEGORIES,
     CATEGORY_NAMES,
     BASE_URL,
     EQUIPMENT_LIST_URL,
-    EQUIPMENT_DETAIL_URL,
 )
 from .parser import parse_list_page, parse_detail_page, get_total_pages
-from .verifier import verify_session
+from .verifier import verify_session, fetch_page
 
 
 class BadmintonCNScraper:
@@ -30,237 +28,197 @@ class BadmintonCNScraper:
     def __init__(self, output_dir: str = "output", delay_range: Tuple[float, float] = (0.3, 1.0)):
         """
         初始化爬虫
-        
+
         Args:
             output_dir: 输出目录路径
-            delay_range: 请求延迟范围 (最小秒数, 最大秒数)
+            delay_range: 请求之间的随机延迟范围（秒）
         """
         self.output_dir = output_dir
         self.delay_range = delay_range
-        self.session = requests.Session()
-        self._setup_session()
+        self.session = self._create_session()
 
         # 确保输出目录存在
         os.makedirs(output_dir, exist_ok=True)
 
-    def _setup_session(self):
-        """设置请求会话的默认头部"""
-        self.session.headers.update({
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-                          '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+    def _create_session(self) -> requests.Session:
+        """创建请求会话，设置默认请求头"""
+        s = requests.Session()
+        s.headers.update({
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                          'AppleWebKit/537.36 (KHTML, like Gecko) '
+                          'Chrome/125.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
             'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-            'Accept-Encoding': 'gzip, deflate',
-            'Connection': 'keep-alive',
-            'Referer': BASE_URL,
+            'Referer': f'{EQUIPMENT_LIST_URL}?class=3',
         })
+        return s
 
     def _random_delay(self):
-        """随机延迟，避免请求过于频繁"""
-        delay = random.uniform(*self.delay_range)
-        time.sleep(delay)
+        """随机延迟，避免请求过快"""
+        time.sleep(random.uniform(*self.delay_range))
 
-    def _get_page(self, url: str, retries: int = 3) -> Optional[str]:
-        """
-        请求页面内容，带重试机制
-        
-        Args:
-            url: 页面URL
-            retries: 最大重试次数
-            
-        Returns:
-            页面HTML内容，失败时返回 None
-        """
-        for attempt in range(retries):
-            try:
-                self._random_delay()
-                resp = self.session.get(url, timeout=20)
-                resp.encoding = 'utf-8'
-
-                if resp.status_code == 200:
-                    return resp.text
-                elif resp.status_code == 403:
-                    print(f"[警告] 请求被拒绝 (403)，尝试验证会话...")
-                    verify_session(self.session, url)
-                else:
-                    print(f"[警告] 请求失败，状态码: {resp.status_code}")
-
-            except requests.RequestException as e:
-                print(f"[错误] 请求出错 (尝试 {attempt + 1}/{retries}): {e}")
-                if attempt < retries - 1:
-                    time.sleep(2 ** attempt)  # 指数退避
-
-        return None
-
-    def _fetch_list_page(self, category_id: int, page: int = 1) -> Tuple[List[Dict], int]:
-        """
-        获取装备列表页
-        
-        Args:
-            category_id: 品类ID
-            page: 页码
-            
-        Returns:
-            (装备列表, 总页数) 元组
-        """
-        url = f"{EQUIPMENT_LIST_URL}?class={category_id}&page={page}"
-        print(f"[爬取] 列表页: {url}")
-
-        html = self._get_page(url)
-        if not html:
-            return [], 0
-
-        # 首次访问时验证会话
-        if page == 1:
-            verify_session(self.session, url)
-
-        items = parse_list_page(html)
-        total_pages = get_total_pages(html) if page == 1 else 0
-
-        return items, total_pages
-
-    def _fetch_detail_page(self, item: Dict, category_id: int) -> Optional[Dict]:
-        """
-        获取装备详情页数据
-        
-        Args:
-            item: 包含 url 和 name 的装备信息
-            category_id: 品类ID
-            
-        Returns:
-            解析后的装备数据字典，失败时返回 None
-        """
-        url = item.get('url', '')
-        if not url:
-            return None
-
-        print(f"[爬取] 详情页: {item.get('name', '未知')} - {url}")
-
-        html = self._get_page(url)
-        if not html:
-            return None
-
-        data = parse_detail_page(html, url)
-
-        # 补充品类信息
-        if not data.get('category'):
-            data['category'] = CATEGORY_NAMES.get(category_id, '')
-        if not data.get('category_id'):
-            data['category_id'] = category_id
-
-        # 如果详情页没有品牌，尝试从列表页名称提取
-        if not data.get('brand') and item.get('name'):
-            from .parser import extract_brand_from_name
-            data['brand'] = extract_brand_from_name(item['name'])
-
-        # 如果详情页没有名称，使用列表页名称
-        if not data.get('name') and item.get('name'):
-            data['name'] = item['name'].replace('\n', ' ').strip()
-
-        return data
-
-    def scrape(self, category: int = 3, max_pages: Optional[int] = None) -> List[Dict]:
+    def scrape(self, category: str = "羽毛球鞋", max_pages: Optional[int] = None) -> List[Dict]:
         """
         爬取指定品类的装备数据
-        
+
         Args:
-            category: 品类ID（默认为3，即羽毛球鞋）
+            category: 品类名称（如 "羽毛球鞋"、"羽毛球拍"）
             max_pages: 最大爬取页数，None 表示不限制
-            
+
         Returns:
             装备数据列表
         """
-        category_name = CATEGORY_NAMES.get(category, f"品类{category}")
-        print(f"\n{'='*60}")
-        print(f"[开始] 爬取品类: {category_name} (ID: {category})")
-        print(f"{'='*60}\n")
+        if category not in CATEGORIES:
+            raise ValueError(f"不支持的品类: {category}，可选: {list(CATEGORIES.keys())}")
 
-        all_data = []
-        current_page = 1
+        category_id = CATEGORIES[category]
+        print(f"{'=' * 60}")
+        print(f"中羽在线装备评价数据爬虫")
+        print(f"品类: {category} (ID={category_id})")
+        print(f"{'=' * 60}")
 
-        # 获取第一页，同时获取总页数
-        items, total_pages = self._fetch_list_page(category, current_page)
+        # Step 1: 初始验证
+        print(f"\n[1/4] 通过初始验证...", flush=True)
+        ok = verify_session(self.session, f'{EQUIPMENT_LIST_URL}?class={category_id}')
+        if not ok:
+            print("  ✗ 初始验证失败！")
+            return []
+        print("  ✓ 验证通过", flush=True)
 
+        # Step 2: 获取总页数
+        print(f"\n[2/4] 获取总页数...", flush=True)
+        html = fetch_page(self.session, f'{EQUIPMENT_LIST_URL}?class={category_id}')
+        if not html:
+            print("  ✗ 获取列表页失败")
+            return []
+        total_pages = get_total_pages(html)
         if max_pages:
             total_pages = min(total_pages, max_pages)
+        print(f"  共 {total_pages} 页", flush=True)
 
-        print(f"[信息] 共 {total_pages} 页\n")
+        # Step 3: 收集装备链接
+        print(f"\n[3/4] 收集装备链接...", flush=True)
+        all_links = []
+        seen_urls = set()
 
-        # 爬取第一页的详情
-        for item in items:
-            data = self._fetch_detail_page(item, category)
-            if data:
-                all_data.append(data)
+        for page_num in range(1, total_pages + 1):
+            url = f'{EQUIPMENT_LIST_URL}?class={category_id}&page={page_num}'
+            print(f"  第{page_num}/{total_pages}页...", end=' ', flush=True)
 
-        # 爬取剩余页面
-        while current_page < total_pages:
-            current_page += 1
-            print(f"\n[进度] 第 {current_page}/{total_pages} 页")
+            page_html = fetch_page(self.session, url)
+            if not page_html:
+                print("获取失败，跳过", flush=True)
+                continue
 
-            items, _ = self._fetch_list_page(category, current_page)
-
+            items = parse_list_page(page_html)
+            new_count = 0
             for item in items:
-                data = self._fetch_detail_page(item, category)
-                if data:
-                    all_data.append(data)
+                if item['url'] not in seen_urls:
+                    seen_urls.add(item['url'])
+                    all_links.append(item)
+                    new_count += 1
 
-            print(f"[进度] 已获取 {len(all_data)} 条数据")
+            print(f"找到 {len(items)} 个，新增 {new_count}", flush=True)
 
-        print(f"\n{'='*60}")
-        print(f"[完成] 共爬取 {len(all_data)} 条{category_name}数据")
-        print(f"{'='*60}\n")
+            if not items:
+                print("  无更多数据，停止", flush=True)
+                break
+
+            self._random_delay()
+
+        print(f"\n  共收集 {len(all_links)} 个装备链接", flush=True)
+
+        # Step 4: 爬取详情
+        print(f"\n[4/4] 爬取装备详情...", flush=True)
+        all_data = []
+        failed = []
+
+        for i, item in enumerate(all_links):
+            url = item['url']
+            name = item['name']
+            print(f"  [{i + 1}/{len(all_links)}] {name}...", end=' ', flush=True)
+
+            detail_html = fetch_page(self.session, url)
+            if not detail_html:
+                print("✗ 失败", flush=True)
+                failed.append(url)
+                continue
+
+            data = parse_detail_page(detail_html, url)
+
+            # 补充从列表页提取的品牌和名称
+            if not data['name']:
+                data['name'] = item.get('name', '')
+            if not data['brand']:
+                data['brand'] = item.get('brand', '')
+
+            # 添加品类信息
+            data['category'] = category
+            data['category_id'] = category_id
+
+            all_data.append(data)
+
+            score = data.get('total_score') or '?'
+            price = f"¥{data['min_price']}" if data.get('min_price') else '?'
+            print(f"✓ 评分:{score} 价格:{price}", flush=True)
+
+            self._random_delay()
+
+        # 打印统计
+        if all_data:
+            print(f"\n{'=' * 60}", flush=True)
+            print(f"✓ 爬取完成！", flush=True)
+            print(f"  成功: {len(all_data)} 条", flush=True)
+            print(f"  失败: {len(failed)} 条", flush=True)
+
+            scored = [d for d in all_data if d.get('total_score')]
+            if scored:
+                scores = [float(d['total_score']) for d in scored]
+                print(f"  有评分: {len(scored)} 条", flush=True)
+                print(f"  最高分: {max(scores)}", flush=True)
+                print(f"  最低分: {min(scores)}", flush=True)
+                print(f"  平均分: {sum(scores) / len(scores):.1f}", flush=True)
+
+            priced = [d for d in all_data if d.get('min_price')]
+            if priced:
+                prices = [int(d['min_price']) for d in priced]
+                print(f"  有价格: {len(priced)} 条", flush=True)
+                print(f"  最低价: ¥{min(prices)}", flush=True)
+                print(f"  最高价: ¥{max(prices)}", flush=True)
+                print(f"  平均价: ¥{sum(prices) // len(prices)}", flush=True)
+            print(f"{'=' * 60}", flush=True)
 
         return all_data
 
-    def save_csv(self, data: List[Dict], filename: str = None) -> str:
-        """
-        保存数据为CSV格式
-        
-        Args:
-            data: 装备数据列表
-            filename: 文件名，默认为 equipment_data.csv
-            
-        Returns:
-            保存的文件路径
-        """
-        if not filename:
-            filename = "equipment_data.csv"
+    def save_csv(self, data: List[Dict], filename: str = "badminton_data.csv"):
+        """保存数据为 CSV 格式"""
+        if not data:
+            print("无数据可保存")
+            return
 
         filepath = os.path.join(self.output_dir, filename)
+        fieldnames = [
+            'name', 'brand', 'category', 'category_id',
+            'total_score', 'total_reviews',
+            'star_5_pct', 'star_4_pct', 'star_3_pct', 'star_2_pct', 'star_1_pct',
+            'min_price', 'avg_price', 'url',
+        ]
 
-        if not data:
-            print("[警告] 没有数据可保存")
-            return filepath
-
-        # 获取所有字段名
-        fieldnames = list(data[0].keys())
-
-        with open(filepath, 'w', newline='', encoding='utf-8-sig') as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
+        with open(filepath, 'w', encoding='utf-8-sig', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction='ignore')
             writer.writeheader()
             writer.writerows(data)
 
-        print(f"[保存] CSV 文件: {filepath}")
-        return filepath
+        print(f"  CSV 已保存: {os.path.abspath(filepath)}")
 
-    def save_json(self, data: List[Dict], filename: str = None) -> str:
-        """
-        保存数据为JSON格式
-        
-        Args:
-            data: 装备数据列表
-            filename: 文件名，默认为 equipment_data.json
-            
-        Returns:
-            保存的文件路径
-        """
-        if not filename:
-            filename = "equipment_data.json"
+    def save_json(self, data: List[Dict], filename: str = "badminton_data.json"):
+        """保存数据为 JSON 格式"""
+        if not data:
+            print("无数据可保存")
+            return
 
         filepath = os.path.join(self.output_dir, filename)
-
         with open(filepath, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
-        print(f"[保存] JSON 文件: {filepath}")
-        return filepath
+        print(f"  JSON 已保存: {os.path.abspath(filepath)}")
